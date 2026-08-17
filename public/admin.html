@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Dashboard</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f8f9fa; margin: 20px; }
+    h2 { background: #6f42c1; color: #fff; padding: 10px; border-radius: 6px; text-align: center; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; }
+    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+    th { background: #6f42c1; color: #fff; }
+  </style>
+</head>
+<body>
+  <h2>Admin Dashboard</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Subject</th>
+        <th>Doubt</th>
+        <th>Doubt by</th>
+        <th>Solution</th>
+        <th>Solution by</th>
+        <th>Role</th>
+      </tr>
+    </thead>
+    <tbody id="activityTable">
+      <tr><td colspan="6">No activity yet.</td></tr>
+    </tbody>
+  </table>
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script>
+    const socket = io("http://localhost:5000");
+    const table = document.getElementById("activityTable");
+    let adminData = [];
+
+    // Request admin data when connected
+    socket.emit("requestInit");
+
+    // Receive initial admin data (includes all doubts + solutions + usernames)
+    socket.on("adminData", (data) => {
+      adminData = data;
+      renderTable();
+    });
+
+    // When a new doubt is posted
+    socket.on("newDoubtAdmin", (d) => {
+      adminData.push(d);
+      renderTable();
+    });
+
+    // When a solution is posted (update that doubt’s row)
+    socket.on("updateDoubtSolutions", (updated) => {
+      const idx = adminData.findIndex((x) => x.id === updated.id);
+      if (idx >= 0) adminData[idx] = updated;
+      else adminData.push(updated);
+      renderTable();
+    });
+
+    // Render admin table
+    function renderTable() {
+      table.innerHTML = "";
+      if (adminData.length === 0) {
+        table.innerHTML = "<tr><td colspan='6'>No activity yet.</td></tr>";
+        return;
+      }
+
+      adminData.forEach((d) => {
+        if (!d.solutions || d.solutions.length === 0) {
+          table.innerHTML += `
+            <tr>
+              <td>${escapeHtml(d.subject)}</td>
+              <td>${escapeHtml(d.text)}</td>
+              <td>${escapeHtml(d.user || "Anonymous")}</td>
+              <td>-</td>
+              <td>-</td>
+              <td>-</td>
+            </tr>`;
+        } else {
+          d.solutions.forEach((s) => {
+            table.innerHTML += `
+              <tr>
+                <td>${escapeHtml(d.subject)}</td>
+                <td>${escapeHtml(d.text)}</td>
+                <td>${escapeHtml(d.user || "Anonymous")}</td>
+                <td>${escapeHtml(s.text)}</td>
+                <td>${escapeHtml(s.user)}</td>
+                <td>${escapeHtml(s.role)}</td>
+              </tr>`;
+          });
+        }
+      });
+    }
+
+    function escapeHtml(s) {
+      if (!s) return "";
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+  </script>
+</body>
+</html>

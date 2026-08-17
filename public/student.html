@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Student Dashboard</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #f8f9fa; }
+    h2 { background: #007bff; color: #fff; padding: 10px; border-radius: 6px; text-align: center; }
+    .section { margin-bottom: 25px; padding: 15px; background: #fff; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    textarea, select, input { width: 100%; padding: 8px; margin-top: 6px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ccc; }
+    button { padding: 8px 15px; background: #007bff; color: #fff; border: none; border-radius: 5px; cursor: pointer; }
+    button:hover { background: #0056b3; }
+    .doubt, .solution { padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 6px; background: #fefefe; }
+    .badge { background: gold; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+    h3 { color: #007bff; }
+  </style>
+</head>
+<body>
+  <h2>Student Dashboard</h2>
+
+  <!-- Section 1: Ask a Doubt -->
+  <div class="section">
+    <h3>1. Ask a Doubt</h3>
+    <select id="askSubject">
+      <option value="">Select Subject</option>
+      <option value="Data Structure">Data Structure</option>
+      <option value="Object Oriented Programming">Object Oriented Programming</option>
+      <option value="Operating System">Operating System</option>
+      <option value="Database Management System">Database Management System</option>
+      <option value="Computer Network">Computer Network</option>
+      <option value="Digital Electronics">Digital Electronics</option>
+      <option value="Software Engineering">Software Engineering</option>
+      <option value="Others">Others</option>
+    </select>
+    <textarea id="doubtInput" placeholder="Type your doubt here..."></textarea>
+    <button onclick="postDoubt()">Post Doubt</button>
+  </div>
+
+  <!-- Section 2: Teacher Solutions -->
+  <div class="section">
+    <h3>2. Solutions by Teachers</h3>
+    <div id="teacherSolutions"><p>No teacher solutions yet.</p></div>
+  </div>
+
+  <!-- Section 3: Student Solutions -->
+  <div class="section">
+    <h3>3. Solutions by Students</h3>
+    <div id="studentSolutions"><p>No student solutions yet.</p></div>
+  </div>
+
+  <!-- Section 4: Solve Doubts -->
+  <div class="section">
+    <h3>4. Solve Doubts</h3>
+
+    <label for="solveSubject"><b>Select Subject:</b></label>
+    <select id="solveSubject" onchange="filterDoubts()">
+      <option value="">-- Select Subject --</option>
+      <option value="all">All Subjects</option>
+      <option value="Data Structure">Data Structure</option>
+      <option value="Object Oriented Programming">Object Oriented Programming</option>
+      <option value="Operating System">Operating System</option>
+      <option value="Database Management System">Database Management System</option>
+      <option value="Computer Network">Computer Network</option>
+      <option value="Digital Electronics">Digital Electronics</option>
+      <option value="Software Engineering">Software Engineering</option>
+      <option value="Others">Others</option>
+    </select>
+
+    <div id="solveDoubts"><p>Please select a subject to view doubts.</p></div>
+  </div>
+
+  <!-- Socket.io -->
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script>
+    const socket = io("http://localhost:5000");
+    const username = new URLSearchParams(window.location.search).get("username") || "Student";
+
+    let allDoubts = [];
+    let allSolutions = [];
+
+    // Request initial data from server
+    socket.emit("requestInit");
+
+    // 🔹 Post a new doubt
+    function postDoubt() {
+      const subject = document.getElementById("askSubject").value;
+      const text = document.getElementById("doubtInput").value.trim();
+      if (!subject || !text) return alert("Please select a subject and type your doubt.");
+
+      const doubt = { text, subject, user: username };
+      socket.emit("newDoubt", doubt);
+      document.getElementById("doubtInput").value = "";
+      alert("✅ Your doubt has been posted!");
+    }
+
+    // 🔹 Add new doubt locally
+    function addDoubtToSolve(doubt) {
+      if (!doubt.id) doubt.id = doubt._id || Date.now().toString();
+      allDoubts.push(doubt);
+      filterDoubts();
+    }
+
+    // 🔹 Filter and show doubts
+    function filterDoubts() {
+      const subject = document.getElementById("solveSubject").value;
+      const container = document.getElementById("solveDoubts");
+      container.innerHTML = "";
+
+      if (!subject) {
+        container.innerHTML = "<p>Please select a subject to view doubts.</p>";
+        return;
+      }
+
+      const filtered =
+        subject === "all" ? allDoubts : allDoubts.filter((d) => d.subject === subject);
+
+      if (filtered.length === 0) {
+        container.innerHTML = "<p>No doubts for this subject yet.</p>";
+        return;
+      }
+
+      filtered.forEach((doubt) => {
+        const div = document.createElement("div");
+        div.className = "doubt";
+        div.innerHTML = `
+          <b>Subject:</b> ${doubt.subject}<br>
+          <b>Doubt:</b> ${doubt.text}<br>
+          <textarea placeholder="Write your answer..."></textarea>
+          <button onclick="postStudentSolution(this, '${doubt._id}', '${doubt.subject}', '${doubt.text}')">Submit Solution</button>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    // 🔹 Post Student Solution
+    function postStudentSolution(button, doubtId, subject, doubtText) {
+      const textarea = button.previousElementSibling;
+      const text = textarea.value.trim();
+      if (!text) return alert("Please write your solution first.");
+
+      const solution = {
+        doubtId,
+        subject,
+        text,
+        user: username,
+        role: "student",
+        doubtText
+      };
+
+      socket.emit("postSolution", solution);
+      textarea.value = "";
+      alert("✅ Solution submitted successfully!");
+    }
+
+    // 🔹 Display Solution
+    function addSolution(solution) {
+      if (!solution || !solution.text) return;
+
+      const container =
+        solution.role === "teacher"
+          ? document.getElementById("teacherSolutions")
+          : document.getElementById("studentSolutions");
+
+      if (container.children[0] && container.children[0].tagName === "P")
+        container.innerHTML = "";
+
+      const div = document.createElement("div");
+      div.className = "solution";
+      div.innerHTML = `
+        <b>Subject:</b> ${solution.subject}<br>
+        <b>Doubt:</b> ${solution.doubtText || "Unknown"}<br>
+        <b>Solution:</b> ${solution.text}<br>
+        <b>By:</b> ${solution.user} <span class="badge">${solution.role}</span>
+      `;
+      container.appendChild(div);
+    }
+
+    // 🔹 Socket Listeners
+    socket.on("initData", (data) => {
+      allDoubts = data.doubts;
+      allSolutions = data.solutions;
+
+      filterDoubts();
+      allSolutions.forEach(addSolution);
+    });
+
+    socket.on("newDoubt", addDoubtToSolve);
+    socket.on("newSolution", addSolution);
+  </script>
+</body>
+</html>

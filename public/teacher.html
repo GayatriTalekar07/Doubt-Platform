@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Teacher Dashboard</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f8f9fa;
+      margin: 20px;
+    }
+    h2 {
+      background: #28a745;
+      color: #fff;
+      padding: 10px;
+      border-radius: 6px;
+      text-align: center;
+    }
+    .section {
+      background: #fff;
+      padding: 15px;
+      margin-bottom: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    select {
+      width: 100%;
+      padding: 10px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+      margin-bottom: 15px;
+      font-size: 16px;
+    }
+    .doubt {
+      border: 1px solid #ccc;
+      padding: 10px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      background: #fefefe;
+    }
+    textarea {
+      width: 100%;
+      height: 60px;
+      margin-top: 8px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+      padding: 6px;
+    }
+    button {
+      background: #28a745;
+      color: white;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      margin-top: 5px;
+    }
+    button:hover {
+      background: #1e7e34;
+    }
+  </style>
+</head>
+<body>
+  <h2>Teacher Dashboard</h2>
+
+  <div class="section">
+    <h3>Filter Doubts by Subject</h3>
+    <select id="subjectFilter" onchange="filterDoubts()">
+      <option value="">-- Select Subject --</option>
+      <option value="Data Structure">Data Structure</option>
+      <option value="Object Oriented Programming">Object Oriented Programming</option>
+      <option value="Operating System">Operating System</option>
+      <option value="Database Management System">Database Management System</option>
+      <option value="Computer Network">Computer Network</option>
+      <option value="Digital Electronics">Digital Electronics</option>
+      <option value="Software Engineering">Software Engineering</option>
+      <option value="Others">Others</option>
+    </select>
+  </div>
+
+  <div class="section">
+    <h3>Doubts</h3>
+    <div id="doubtList"><p>Please select a subject to view doubts.</p></div>
+  </div>
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script>
+    const socket = io("http://localhost:5000");
+    const username = new URLSearchParams(window.location.search).get("username") || "Teacher";
+
+    let allDoubts = [];
+
+    // Get initial data
+    socket.emit("requestInit");
+
+    socket.on("initData", (data) => {
+      allDoubts = data.doubts;
+      filterDoubts();
+    });
+
+    // Listen for new doubts
+    socket.on("newDoubt", (doubt) => {
+      allDoubts.push(doubt);
+      filterDoubts();
+    });
+
+    // Filter doubts by selected subject
+    function filterDoubts() {
+      const subject = document.getElementById("subjectFilter").value;
+      const container = document.getElementById("doubtList");
+      container.innerHTML = "";
+
+      if (!subject) {
+        container.innerHTML = "<p>Please select a subject to view doubts.</p>";
+        return;
+      }
+
+      const filtered = allDoubts.filter((d) => d.subject === subject);
+
+      if (filtered.length === 0) {
+        container.innerHTML = "<p>No doubts available for this subject.</p>";
+        return;
+      }
+
+      filtered.forEach((d) => {
+        const div = document.createElement("div");
+        div.className = "doubt";
+        div.innerHTML = `
+          <b>Subject:</b> ${d.subject}<br>
+          <b>Doubt:</b> ${d.text}<br>
+          <textarea placeholder="Write your solution..."></textarea>
+          <button onclick="submitSolution('${d._id}', '${d.subject}', '${d.text}')">Submit Solution</button>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    // Submit solution to server
+    function submitSolution(doubtId, subject, doubtText) {
+      const textarea = event.target.previousElementSibling;
+      const text = textarea.value.trim();
+      if (!text) return alert("Please write a solution first.");
+
+      const solution = {
+        doubtId,
+        subject,
+        text,
+        user: username,
+        role: "teacher",
+        doubtText
+      };
+
+      socket.emit("postSolution", solution);
+      textarea.value = "";
+      alert("✅ Solution posted successfully!");
+    }
+  </script>
+</body>
+</html>
